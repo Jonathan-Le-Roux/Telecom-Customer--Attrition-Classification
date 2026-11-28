@@ -5,51 +5,30 @@ from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import train_test_split
 from sklearn.impute import SimpleImputer
 
-#TODO: must handle what to do in the case that both the charge and minutes are missing]
 
 class VoicemailMessagesImputer(BaseEstimator, TransformerMixin):
     '''
-    Imputes missing values in the "Voicemail_Messages" column based on the "Voicemail_Plan" column.
-
-    If "Voicemail_Plan" is "no", missing values in "Voicemail_Messages" are imputed with 0.
-
-    If "Voicemail_Plan" is "yes", missing values in "Voicemail_Messages" can be imputed with 0, 
-    the mean, or the median of the non-missing values in "Voicemail_Messages" based on the strategy
+    Imputes missing values in the Voicemail_Messages column using the mean or 
+    median of the non-missing observations.
     '''
-
-    ##TODO: refine this method to use SimpleImputer
     
-    def __init__(self, strategy='zero'):
+    def __init__(self, strategy='mean'):
         self.strategy = strategy
 
     def fit(self, X, y=None):
+        self.imputer_ = SimpleImputer(strategy=self.strategy)
+
+        self.imputer_.fit(X[['Voicemail_Messages']])
+
         return self
 
     def transform(self, X):
         X = X.copy()
 
-        mask_neg = (
-            (X["Voicemail_Plan"] == "no") &
-            (X["Voicemail_Messages"].isna())
-            )
-         
-        mask_pos = (
-            (X["Voicemail_Plan"] == "yes") &
-            (X["Voicemail_Messages"].isna())
-            )
-        
-        X.loc[mask_neg, "Voicemail_Messages"] = 0
+        X['Voicemail_Messages'] = self.imputer_.transform(
+            X[['Voicemail_Messages']]
+        ).ravel()
 
-        if self.strategy == 'mean':
-            mean_val = X.loc[X["Voicemail_Plan"] == "yes", "Voicemail_Messages"].mean()
-            X.loc[mask_pos, "Voicemail_Messages"] = mean_val
-        elif self.strategy == 'median':
-            median_val = X.loc[X["Voicemail_Plan"] == "yes", "Voicemail_Messages"].median()
-            X.loc[mask_pos, "Voicemail_Messages"] = median_val
-        elif self.strategy == 'zero':
-            X.loc[mask_pos, "Voicemail_Messages"] = 0
-        else:
-            raise ValueError("Invalid strategy. Choose 'zero', 'mean', or 'median'.")        
         return X
     
 
@@ -59,19 +38,22 @@ class InternationalPlanImputer(BaseEstimator, TransformerMixin):
     """
     
     def fit(self,X,y = None):
+        self.imputer_ = SimpleImputer(
+            strategy='constant',
+            fill_value='unknown'
+        )
+
+        self.imputer_.fit(X[['Intl_Plan']])
+
         return self
     
     def transform(self,X):
         X = X.copy()
-        
-        mask_pos= (
-            (X["Intl_Plan"].isna()) &
-            (X["Intl_Minutes"] > 0) |
-            (X["Intl_Calls"] > 0)
-            )
-        
-        X.loc[mask_pos, "Intl_Plan"] = "yes"
-        X.loc[~mask_pos, "Intl_Plan"] = "no"
+
+        X['Intl_Plan'] = self.imputer_.transform(
+            X[['Intl_Plan']]
+        ).ravel()
+
         return X
     
 class MinuteImputer(BaseEstimator, TransformerMixin):
@@ -197,7 +179,7 @@ class CallImputer(BaseEstimator, TransformerMixin):
     
 
 class MasterImputer(BaseEstimator, TransformerMixin):
-    def __init__(self, voicemail_strategy='zero'):
+    def __init__(self, voicemail_strategy='mean'):
         self.voicemail_strategy = voicemail_strategy
 
     def fit(self, X, y=None):
